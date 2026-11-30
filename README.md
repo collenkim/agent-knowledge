@@ -96,3 +96,7 @@ npm run eval:ranking
 - 상태와 충돌은 작성자의 선언, 운영자 규칙, 해석 가능한 근거 참조, 명시적 대체 선언으로만 정한다. 정책과 코드의 차이를 내용으로 추론하지 않는다. 판정 규칙은 [docs/knowledge-model.md](docs/knowledge-model.md#상태)에 있다.
 
 이 저장소에서 작업할 때는 [AGENTS.md](AGENTS.md)를 따른다.
+
+## 커밋 메시지 설정
+
+[docs/commit-convention.md](docs/commit-convention.md)를 따른다. 새 clone에서는 node scripts/git/install-commit-hooks.mjs로 로컬 훅과 템플릿을 설치한다. node --test scripts/git/commit-message.test.mjs로 검사한다.

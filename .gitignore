@@ -9,3 +9,4 @@ logs/
 .env
 .env.*
 config/sources.yaml
+build/commit-convention-tests/
