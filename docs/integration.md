@@ -201,7 +201,8 @@
 - 고정이 필요한 소비자는 형식 2로 `{generation, indexId, exact: true}`를 보낸다. 형식 1만 쓰는 소비자는 응답의 `index.generation`이 요청한 값과 같은지 직접 비교한다.
 - 작업 브랜치 ref는 `index --ref <원본>=<리비전>`으로 정한다. 이 저장소는 프로젝트의 ref를 기본 브랜치로 바꾸지 않는다. 작업 브랜치를 기본 검색에 섞지 않으려면 `--no-activate`로 게시하고 번호로 고른다. 이런 세대는 보존 개수에 들지 않아 임대가 없으면 다음 `index`에서 지워진다. 참조로 넘길 세대면 `index --no-activate --response-version 2 --lease-holder <이름>`으로 게시와 임대를 한 트랜잭션에서 한다([contract/retention.json](contract/retention.json)의 `index-leased-work`).
 - 세대에 기록되는 `requestedRef`·`refOrigin`은 그 세대를 처음 게시한 실행의 값이다. 커밋이 같아 `unchanged`로 다시 쓰면 `index` 출력의 원본별 값과 다를 수 있다. 근거를 정하는 것은 커밋 SHA다.
-- 색인은 커밋 기준이다. 미커밋 변경은 색인에 없으며(`worktree-not-indexed`), 적용 전에 현재 파일을 다시 읽어 대조하는 것은 소비자 몫이다.
+- [로컬 검색과 미리보기](retrieval.md#로컬-검색과-미리보기)의 `vector`·`hybrid`는 형식 2 기능 협의 후 요청한다. `--worktree` 미리보기 결과는 소비자의 참조 고정·인계·검증에 쓰지 않는다.
+- 게시 색인은 커밋 기준이다. 미커밋 변경은 색인에 없으며(`worktree-not-indexed`), 적용 전에 현재 파일을 다시 읽어 대조하는 것은 소비자 몫이다.
 
 ## 결과와 실패의 구분 (구현됨)
 
@@ -635,7 +636,7 @@ code-agent가 인계를 받는 등록 문서는 `architecture`, `conventions`, `
 - 작업마다 어떤 참조를 `required`로 둘지의 기준.
 - 다른 프로젝트의 계약을 근거로 고정해야 할 때의 경로(그 계약을 소유한 프로젝트로 작업을 보낼지, 연결 범위를 확인하는 수신 형식을 새로 협의할지).
 - 프로젝트 ID 대응 표의 위치와 소유자.
-- 벡터 검색. 구성과 인터페이스만 있고 실제 의미 검색은 구현·검증하지 않았다.
+- 외부 임베딩에 기반한 의미 검색과 실제 자료 품질 검증.
 
 ## 후속 작업
 

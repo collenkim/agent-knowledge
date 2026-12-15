@@ -9,6 +9,7 @@ type SkipReason = 'blocked-path' | 'too-large' | 'not-utf8' | 'not-utf8-path' | 
 export interface Candidate {
   path: string;
   sha: string;
+  bytes?: Buffer;
   size: number;
 }
 

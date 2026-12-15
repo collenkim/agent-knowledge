@@ -363,7 +363,7 @@
         "limitations": [
           {
             "code": "keyword-only",
-            "message": "키워드 검색만 수행했습니다. 벡터 검색은 구현되지 않았습니다",
+            "message": "키워드 검색만 수행했습니다.",
             "detail": {}
           },
           {

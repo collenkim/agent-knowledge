@@ -285,11 +285,13 @@ describe('capabilities', () => {
       [
         ['legacy', RANKER_VERSIONS.legacy, true],
         ['bm25', RANKER_VERSIONS.bm25, false],
+        ['vector', RANKER_VERSIONS.vector, false],
+        ['hybrid', RANKER_VERSIONS.hybrid, false],
       ],
     );
     assert.equal(doc.rankers[0].parameters, null);
     assert.deepEqual(Object.keys(doc.rankers[1].parameters).sort(compareStrings), ['b', 'fieldWeights', 'k1']);
-    assert.deepEqual(doc.vector, { implemented: false, state: 'not-implemented' });
+    assert.deepEqual(doc.vector, { implemented: true, state: 'local' });
     assert.equal(doc.versions.parser, 'md-2');
     assert.equal(doc.versions.chunker, 'chunk-2');
     assert.equal(doc.versions.tokenizer, 'tok-1');

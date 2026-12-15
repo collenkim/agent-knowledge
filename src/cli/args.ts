@@ -36,7 +36,7 @@ const OPTIONS: Record<Exclude<Command, 'lease'>, Record<string, OptionSpec>> = {
   validate: {},
   index: { ref: many, 'no-activate': { type: 'boolean' }, 'lease-holder': text, 'lease-ttl': text, ...RESPONSE_VERSION },
   status: { ...RESPONSE_VERSION },
-  search: { ...SCOPE, query: text, kind: many, status: many, phase: text, path: many, limit: text, ...RESPONSE_VERSION },
+  search: { ...SCOPE, ranker: text, worktree: { type: 'boolean' }, query: text, kind: many, status: many, phase: text, path: many, limit: text, ...RESPONSE_VERSION },
   get: { ...SCOPE, id: text, ...RESPONSE_VERSION },
   eval: { suite: many, variants: text, record: text, baseline: many, ...RESPONSE_VERSION },
   capabilities: {},
@@ -57,7 +57,7 @@ export const HELP = `agent-knowledge <명령> [옵션]
   index      등록된 원본을 색인합니다 [--ref <원본>=<리비전>]... [--no-activate]
              [--response-version 2 [--lease-holder <이름> [--lease-ttl <초>]]]
   status     색인 상태를 조회합니다 [--response-version 2]
-  search     근거를 검색합니다
+  search     근거를 검색합니다 [--response-version 2] [--ranker legacy|bm25|vector|hybrid] [--worktree]
              --profile master|code --project <ID>... [--query <문장>] [--path <경로>]...
              [--allow-link <프로젝트>[:종류[,종류]]]... [--kind <종류>]... [--status <상태>]...
              [--generation <세대>] [--commit <원본>=<SHA>]... [--phase <단계>] [--limit <개수>]
@@ -236,7 +236,7 @@ export function searchRequestOf(values: Values): unknown {
 }
 
 function searchRequestFrom(values: Values): unknown {
-  const fromFile = requestFileOr(values, ['profile', 'project', 'allow-link', 'generation', 'commit', 'query', 'kind', 'status', 'phase', 'path', 'limit']);
+  const fromFile = requestFileOr(values, ['profile', 'project', 'allow-link', 'generation', 'commit', 'query', 'ranker', 'kind', 'status', 'phase', 'path', 'limit']);
   if (fromFile !== undefined) return fromFile;
 
   const query = single(values, 'query');
@@ -249,6 +249,7 @@ function searchRequestFrom(values: Values): unknown {
   const limit = single(values, 'limit');
   return {
     profile,
+    ...(values.ranker === undefined ? {} : { ranker: single(values, 'ranker') }),
     ...(query === undefined ? {} : { query }),
     scope: scopeOf(values),
     ...(kinds.length > 0 || statuses.length > 0 ? { filters: { ...(kinds.length > 0 ? { kinds } : {}), ...(statuses.length > 0 ? { statuses } : {}) } } : {}),

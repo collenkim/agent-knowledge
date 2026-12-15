@@ -6,7 +6,7 @@
 - 문서를 항목·절 단위로 나눈다.
 - 출처·상태·버전을 관리한다.
 - 검색 색인을 만들고 갱신한다.
-- 키워드 검색을 수행하고, 후속 단계에서 벡터 검색과 결합할 경계를 둔다.
+- 키워드 검색과 [선택형 로컬 문자 벡터·혼합 검색](retrieval.md#로컬-검색과-미리보기)을 제공한다.
 - 작업 범위에 맞는 근거를 반환한다.
 - 소비자가 같은 근거를 다시 찾을 수 있도록 색인 식별자·세대·참조·해시·설정 해시를 내놓고, 작업 동안 세대를 GC에서 지키는 임대를 제공한다.
 - 생산자 계약의 정본([integration.md](integration.md))을 관리한다.
@@ -58,9 +58,9 @@
 | 기본 순위 방식 변경 | 하지 않음. 비교 측정만 했다 |
 | Qdrant 실행 구성(`compose.yaml`)과 벡터 저장소 인터페이스 | 인터페이스·설정만 |
 | 임베딩 제공자 인터페이스와 모델 호환성 검사 함수 | 인터페이스·설정만 |
-| 벡터 검색 실행과 키워드 검색 결합 | 후속 |
+| 로컬 문자 벡터와 BM25 결합 | 구현 |
 | 실제 임베딩 모델 연결과 벡터 검색 품질 평가 | 후속 |
-| 커밋되지 않은 작업 트리 색인 | 후속 |
+| 커밋되지 않은 작업 트리의 임시 색인 | 구현 |
 | master-agent·code-agent 실제 연동 | 각 소비자 저장소의 몫. 이 저장소는 생산자 계약까지만 구현한다 |
 | 적용 조건(`applicability.conditions`) 자동 평가 | 후속 |
 
@@ -69,6 +69,6 @@
 - `compose.yaml`은 Qdrant를 별도 프로세스로 띄우고 볼륨에 데이터를 저장하는 실행 구성이다. 코드는 Qdrant에 연결하지 않는다.
 - `src/adapters/embedding.ts`의 `EmbeddingProvider`와 `src/adapters/vector-store.ts`의 `VectorStore`는 인터페이스다. 구현체가 없고 임베딩을 저장하는 테이블도 없다.
 - `src/adapters/compatibility.ts`의 `checkEmbeddingCompatibility`는 제공자·모델 ID·모델 버전·차원·거리·분할 버전을 비교하는 순수 함수다. 색인이나 검색 경로에서 호출하지 않는다.
-- `config/retrieval.yaml`의 `vector.enabled`는 `false`만 받는다. `true`로 두면 `config-invalid`(`vector-not-implemented`)로 실패한다.
+- 외부 저장소용 `config/retrieval.yaml`의 `vector.enabled`는 `false`만 받는다. `true`로 두면 `config-invalid`(`vector-not-implemented`)로 실패한다.
 
 벡터 검색 품질은 측정하지 않았다. 후속 작업은 [integration.md](integration.md#후속-작업)에 적는다.

@@ -1,3 +1,4 @@
+import { cosineFor, vectorUnits } from './vector.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { z } from 'zod';
 import { KnowledgeError } from '../errors.js';
@@ -30,7 +31,7 @@ import type { Limitation, ProfileName, ResultGroup, RetrievalContext, SearchRequ
 import { RESULT_GROUPS } from './types.js';
 import { Bm25Corpus, matchingUnits, SEARCH_FIELDS, type SearchUnit, type SegmentRow } from './units.js';
 
-export const RANKER_VERSIONS = { legacy: 'keyword-legacy-1', bm25: 'keyword-bm25-2' } as const;
+export const RANKER_VERSIONS = { legacy: 'keyword-legacy-1', bm25: 'keyword-bm25-2', vector: 'char-cosine-1', hybrid: 'bm25-char-cosine-1' } as const;
 export const QUERY_VERSION = 'query-2';
 const QUERY_KEY = /^[A-Za-z0-9_.:-]{1,64}$/;
 const V2_ONLY_FIELDS = ['queries', 'overflow', 'ranker', 'segments', 'include', 'quota', 'budget'] as const;
@@ -59,7 +60,7 @@ const requestSchemaV2 = z.strictObject({
   version: versionSchemaV2.optional(),
   queries: z.array(z.union([z.string().min(1), z.strictObject({ key: z.string().regex(QUERY_KEY).optional(), text: z.string().min(1) })])).min(1).optional(),
   overflow: z.enum(['error', 'truncate']).optional(),
-  ranker: z.enum(['legacy', 'bm25']).optional(),
+  ranker: z.enum(['legacy', 'bm25', 'vector', 'hybrid']).optional(),
   segments: z.boolean().optional(),
   include: z.strictObject({ mandatory: z.boolean().optional(), dependencies: z.boolean().optional(), links: z.boolean().optional() }).optional(),
   quota: z.strictObject({ maxPerProject: z.number().int().min(1).optional(), minPerKind: z.partialRecord(z.enum(KINDS), z.number().int().min(1).max(50)).optional() }).optional(),
@@ -104,7 +105,7 @@ interface ParsedRequest {
   /** 프로젝트별 작업 경로. 키는 scope.projects의 프로젝트뿐이다. */
   paths: Map<string, string[]>;
   limit: number;
-  ranker: 'legacy' | 'bm25';
+  ranker: 'legacy' | 'bm25' | 'vector' | 'hybrid';
   segments: boolean;
   include: { mandatory: boolean; dependencies: boolean; links: boolean };
   quota: NonNullable<SearchRequestV2['quota']> | null;
@@ -236,7 +237,7 @@ function planQueries(query: string | undefined, entries: SearchRequestV2['querie
 }
 
 
-function parseRequest(raw: unknown, retrieval: RetrievalConfig): ParsedRequest {
+export function parseRequest(raw: unknown, retrieval: RetrievalConfig): ParsedRequest {
   const responseVersion = responseVersionOf(raw);
   if (responseVersion === 1) {
     assertNoV2Fields(raw);
@@ -452,11 +453,13 @@ interface RankedMatch {
  */
 function keywordCandidates(state: SearchState, predicate: SqlPredicate, terms: readonly QueryTerm[], excluded: Set<string>, candidateLimit: number): { ranked: RankedMatch[]; total: number } {
   const { db, ranking } = state;
-  const units = matchingUnits(db, predicate, terms, state.segments);
+  const { ranker } = state.request;
+  const cosine = ranker === 'vector' || ranker === 'hybrid' ? cosineFor(terms.map(t => t.stem).join(' ')) : null;
+  const units = cosine ? vectorUnits(db, predicate, state.segments) : matchingUnits(db, predicate, terms, state.segments);
   const allowed = new Set(applicableOnly(state, [...new Map(units.map((unit) => [unit.item.id, unit.item])).values()], excluded).map((item) => item.id));
   const matches = units.filter((unit) => allowed.has(unit.item.id)).map((unit) => matchText(unit, terms, ranking));
 
-  if (state.corpus === null) {
+  if (!cosine && state.corpus === null) {
     // 조각 ID를 문자열로 비교하면 #10이 #2보다 앞선다. 항목 ID 다음 순번으로 비교한다. 조각을 쓰지 않으면 단위 ID가 항목 ID라 결과가 같다
     const sorted = matches.sort((a, b) => b.coverage - a.coverage || b.weightedHits - a.weightedHits || compareStrings(a.unit.item.id, b.unit.item.id) || (a.unit.segment?.ordinal ?? 0) - (b.unit.segment?.ordinal ?? 0));
     const best = new Map<string, TextMatch>();
@@ -469,7 +472,12 @@ function keywordCandidates(state: SearchState, predicate: SqlPredicate, terms: r
 
   const corpus = state.corpus;
   const scored = matches
-    .map((match) => ({ match, textScore: corpus.score(match.unit, terms) }))
+    .map((match) => {
+      const similarity = cosine?.(match.unit) ?? 0;
+      const lexical = corpus?.score(match.unit, terms) ?? 0;
+      return { match, textScore: ranker === 'hybrid' ? (similarity + lexical) / 2 : ranker === 'vector' ? similarity : lexical };
+    })
+    .filter(entry => !cosine || entry.textScore > 0)
     .sort((a, b) => b.textScore - a.textScore || compareStrings(a.match.unit.item.id, b.match.unit.item.id) || (a.match.unit.segment?.ordinal ?? 0) - (b.match.unit.segment?.ordinal ?? 0));
   const best = new Map<string, RankedMatch>();
   for (const entry of scored) if (!best.has(entry.match.unit.item.id)) best.set(entry.match.unit.item.id, entry);
@@ -531,7 +539,8 @@ function findDirect(state: SearchState, predicate: SqlPredicate, excluded: Set<s
     if (total > ranked.length) truncated.push({ key: spec.key, total });
     for (const { match, textScore } of ranked) {
       const hit = hitFor(match.unit.item);
-      if (!hit.reasons.includes('keyword-match')) hit.reasons.push('keyword-match');
+      const reason = request.ranker === 'vector' || request.ranker === 'hybrid' ? request.ranker + '-match' : 'keyword-match';
+      if (!hit.reasons.includes(reason)) hit.reasons.push(reason);
       hit.terms = mergeTerms(hit.terms, match.terms);
       hit.keyHit ||= match.keyHit;
       hit.titleHit ||= match.titleHit;
@@ -551,7 +560,7 @@ function scoreOf(state: SearchState, hit: DirectHit): number {
   const textScore = hit.textScore ?? 0;
   // BM25는 필드 가중치로 키·제목 일치를 이미 반영한다. 0~1로 줄인 점수에 낱말 하나만 맞아도 붙는 가산점을 더하면
   // 같은 일치를 두 번 세고, 점수 척도가 작아 가산점이 순위를 정해 버린다. 경로 겹침과 명시적 키는 글 일치가 아니므로 둔다
-  const textBoosts = state.corpus === null ? (hit.keyHit ? fieldBoosts.keyOrAlias : 0) + (hit.titleHit ? fieldBoosts.title : 0) : 0;
+  const textBoosts = state.request.ranker === 'legacy' ? (hit.keyHit ? fieldBoosts.keyOrAlias : 0) + (hit.titleHit ? fieldBoosts.title : 0) : 0;
   const boosts = textBoosts + (hit.pathOverlap ? fieldBoosts.pathOverlap : 0) + (hit.explicitKey ? fieldBoosts.explicitKey : 0);
   const phaseWeight = state.request.phase !== null && isPrimary(state, item) ? state.profile.phaseWeights?.[state.request.phase]?.[item.kind] : undefined;
   return (textScore + boosts) * (phaseWeight ?? state.profile.kindWeights[item.kind]) * statusWeights[item.effectiveStatus];
@@ -662,7 +671,7 @@ export function searchAny(context: RetrievalContext, raw: unknown): SearchRespon
       };
       // 조각이 없는 옛 세대에서는 조각 단위를 켜도 항목 단위와 같다
       const segments = request.segments && selected.parserVersion !== 'md-1';
-      const corpus = request.ranker === 'bm25' ? new Bm25Corpus(db, inEffectiveScope(scope), segments, bm25Of(ranking)) : null;
+      const corpus = request.ranker === 'bm25' || request.ranker === 'hybrid' ? new Bm25Corpus(db, inEffectiveScope(scope), segments, bm25Of(ranking)) : null;
       const state: SearchState = { db, scope, request, profile, ranking, applicabilityExcluded: new Set(), segments, corpus };
       const sectionByKind = new Map(profile.sections.flatMap((section) => section.kinds.map((kind) => [kind, section.id] as const)));
       const sectionOf = (item: ScopedItem): string => sectionByKind.get(item.kind)!;

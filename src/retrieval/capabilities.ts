@@ -32,14 +32,14 @@ export interface CapabilitiesResponse {
   commands: { [command in keyof typeof RESPONSE_VERSIONS]: { responseVersions: readonly number[]; defaultResponseVersion: 1 } };
   index: { schemaVersion: number; minReadableSchemaVersion: number; v2RequiresSchemaVersion: number };
   versions: { parser: string; chunker: string; tokenizer: string; resolver: string; query: string };
-  rankers: { name: 'legacy' | 'bm25'; version: string; default: boolean; parameters: Bm25Config | null }[];
+  rankers: { name: 'legacy' | 'bm25' | 'vector' | 'hybrid'; version: string; default: boolean; parameters: Bm25Config | null }[];
   segments: { chunkerVersion: string; maxChars: number; defaultEnabled: false };
   queryLimits: QueryLimits;
   budget: { groups: readonly ResultGroup[]; fields: readonly string[] };
   leases: { ttlSeconds: { default: number; min: number; max: number }; maxLive: number };
   verify: { maxReferences: number };
   profiles: { master: { configHash: string }; code: { configHash: string } };
-  vector: { implemented: false; state: 'not-implemented' };
+  vector: { implemented: true; state: 'local' };
 }
 
 /** 색인 DB 없이 이 빌드와 검색 설정이 지원하는 것을 알린다. 소비자는 이 값으로 기능을 협의하고 요청 형식을 고른다. */
@@ -58,6 +58,8 @@ export function capabilitiesOf(retrieval: RetrievalConfig): CapabilitiesResponse
     rankers: [
       { name: 'legacy', version: RANKER_VERSIONS.legacy, default: true, parameters: null },
       { name: 'bm25', version: RANKER_VERSIONS.bm25, default: false, parameters: bm25Of(retrieval.ranking) },
+      { name: 'vector', version: RANKER_VERSIONS.vector, default: false, parameters: null },
+      { name: 'hybrid', version: RANKER_VERSIONS.hybrid, default: false, parameters: bm25Of(retrieval.ranking) },
     ],
     segments: { chunkerVersion: CHUNKER_VERSION, maxChars: SEGMENT_MAX_CHARS, defaultEnabled: false },
     queryLimits: queryLimitsOf(retrieval),
@@ -65,6 +67,6 @@ export function capabilitiesOf(retrieval: RetrievalConfig): CapabilitiesResponse
     leases: { ttlSeconds: { ...LEASE_TTL_SECONDS }, maxLive: MAX_LIVE_LEASES },
     verify: { maxReferences: MAX_REFERENCES },
     profiles: { master: { configHash: configHashOf(retrieval, 'master') }, code: { configHash: configHashOf(retrieval, 'code') } },
-    vector: { implemented: false, state: 'not-implemented' },
+    vector: { implemented: true, state: 'local' },
   };
 }

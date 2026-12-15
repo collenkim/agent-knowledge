@@ -1,3 +1,4 @@
+import { previewWorktree } from '../retrieval/worktree.js';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { DatabaseSync } from 'node:sqlite';
@@ -278,7 +279,7 @@ function runStatus({ values, paths, pretty }: Invocation): number {
       status: 'ok',
       ...rest,
       sources: reported,
-      vector: { implemented: false, state: 'not-implemented' },
+      vector: responseVersion === 2 ? { implemented: true, state: 'local' } : { implemented: false, state: 'not-implemented' },
       diagnostics: diagnostics.slice(0, SHOWN_DIAGNOSTICS),
       diagnosticsTotal: diagnostics.length,
       ...(extras ?? {}),
@@ -290,7 +291,8 @@ function runStatus({ values, paths, pretty }: Invocation): number {
 
 function runSearch({ values, paths, pretty }: Invocation): number {
   const request = searchRequestOf(values);
-  const response = searchAny(openKnowledgeBase(paths), request);
+  const context = openKnowledgeBase(paths);
+  const response = values.worktree === true ? previewWorktree(context, request) : searchAny(context, request);
   writeDocument(response, pretty);
   return response.status === 'no-results' ? NO_RESULTS_EXIT : 0;
 }

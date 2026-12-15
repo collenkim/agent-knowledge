@@ -108,6 +108,16 @@
             "name": "bm25",
             "version": "keyword-bm25-2",
             "default": false
+          },
+          {
+            "name": "vector",
+            "version": "char-cosine-1",
+            "default": false
+          },
+          {
+            "name": "hybrid",
+            "version": "bm25-char-cosine-1",
+            "default": false
           }
         ],
         "segments": {
@@ -155,8 +165,8 @@
           }
         },
         "vector": {
-          "implemented": false,
-          "state": "not-implemented"
+          "implemented": true,
+          "state": "local"
         }
       }
     },

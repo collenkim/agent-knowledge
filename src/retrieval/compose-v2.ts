@@ -106,7 +106,7 @@ export function renderItemV2(pick: PickedItem, rank: number, ctx: RenderContext,
 export interface ComposeV2Options {
   echo: {
     queries: SearchResponseV2['request']['queries'];
-    ranker: 'legacy' | 'bm25';
+    ranker: 'legacy' | 'bm25' | 'vector' | 'hybrid';
     segments: boolean;
     include: SearchResponseV2['request']['include'];
     quota: SearchResponseV2['request']['quota'];
@@ -114,7 +114,7 @@ export interface ComposeV2Options {
     documents: string[] | null;
     version: VersionSelector;
   };
-  ranker: 'legacy' | 'bm25';
+  ranker: 'legacy' | 'bm25' | 'vector' | 'hybrid';
   rankerVersion: string;
   queryVersion: string;
   segments: { requested: boolean; effective: boolean };
@@ -215,6 +215,12 @@ export function composeSearchV2(input: ComposeV2Input): SearchResponseV2 {
     const dropped = ordered.slice(keep);
 
     const limitations = limitationsOf(input, items, keptCounts.direct).filter((limitation) => !(limitation.code === 'no-query-matches' && outcome === 'matched'));
+    const vectorEnabled = options.ranker === 'vector' || options.ranker === 'hybrid';
+    const keyword = limitations.findIndex(l => l.code === 'keyword-only');
+    if (keyword >= 0) {
+      if (vectorEnabled) limitations.splice(keyword, 1);
+      else limitations[keyword] = { ...limitations[keyword]!, message: '키워드 검색만 수행했습니다.' };
+    }
     limitations.push(...options.extraLimitations);
     if (dropped.length > 0) {
       limitations.push({ code: 'budget-truncated', message: '출력 예산을 넘어 일부 항목을 뺐습니다. budget.omitted의 ID로 get을 호출할 수 있습니다', detail: { count: dropped.length, byGroup: countGroups(dropped) } });
@@ -237,8 +243,8 @@ export function composeSearchV2(input: ComposeV2Input): SearchResponseV2 {
       appliedScope,
       index,
       retrieval: {
-        mode: 'keyword',
-        vector: { enabled: false, state: 'not-implemented' },
+        mode: options.ranker === 'vector' || options.ranker === 'hybrid' ? options.ranker : 'keyword',
+        vector: vectorEnabled ? { enabled: true, state: 'local' } : { enabled: false, state: 'disabled' },
         directCount: keptCounts.direct,
         outcome,
         ranker: { name: options.ranker, version: options.rankerVersion },

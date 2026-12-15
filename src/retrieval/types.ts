@@ -184,7 +184,7 @@ export interface SearchRequestV2 extends Omit<SearchRequest, 'version' | 'filter
   queries?: (string | { key?: string; text: string })[];
   /** 상한을 넘으면 error(기본)는 요청을 거부하고 truncate는 잘라 쓴 뒤 limitations에 적는다. */
   overflow?: 'error' | 'truncate';
-  ranker?: 'legacy' | 'bm25';
+  ranker?: 'legacy' | 'bm25' | 'vector' | 'hybrid';
   segments?: boolean;
   filters?: { kinds?: Kind[]; statuses?: EffectiveStatus[]; documents?: string[] };
   include?: { mandatory?: boolean; dependencies?: boolean; links?: boolean };
@@ -278,7 +278,7 @@ export interface SearchResponseV2 extends Omit<SearchResponse, 'schemaVersion' |
   request: SearchResponse['request'] & {
     responseVersion: 2;
     queries: { key: string; chars: number; sha256: string; duplicateOf: string | null }[];
-    ranker: 'legacy' | 'bm25';
+    ranker: 'legacy' | 'bm25' | 'vector' | 'hybrid';
     segments: boolean;
     include: { mandatory: boolean; dependencies: boolean; links: boolean };
     quota: SearchRequestV2['quota'] | null;
@@ -287,9 +287,12 @@ export interface SearchResponseV2 extends Omit<SearchResponse, 'schemaVersion' |
   };
   appliedScope: AppliedScope & { documents: { project: string; path: string }[] | null };
   index: IndexInfoV2;
-  retrieval: SearchResponse['retrieval'] & {
+  retrieval: {
+    mode: 'keyword' | 'vector' | 'hybrid';
+    vector: { enabled: false; state: 'disabled' } | { enabled: true; state: 'local' };
+    directCount: number;
     outcome: 'matched' | 'supplementary-only' | 'no-results';
-    ranker: { name: 'legacy' | 'bm25'; version: string };
+    ranker: { name: 'legacy' | 'bm25' | 'vector' | 'hybrid'; version: string };
     queryVersion: string;
     segments: { requested: boolean; effective: boolean; chunkerVersion: string; maxChars: number };
     configHash: string;

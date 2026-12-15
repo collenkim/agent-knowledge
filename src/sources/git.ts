@@ -197,3 +197,15 @@ export function isDirty(root: string, paths: readonly string[]): boolean {
   }
   return batch.length > 0 && dirty();
 }
+
+export function worktreePaths(root: string): string[] {
+  const bytes = git(root, ['ls-files', '-z', '--cached', '--others', '--exclude-standard']);
+  const paths: string[] = [];
+  let start = 0;
+  for (let end = bytes.indexOf(0); end !== -1; end = bytes.indexOf(0, start)) {
+    const path = decodePath(bytes.subarray(start, end));
+    if (path) paths.push(path);
+    start = end + 1;
+  }
+  return paths;
+}

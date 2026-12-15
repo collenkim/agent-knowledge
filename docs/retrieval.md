@@ -2,6 +2,15 @@
 
 요청을 받아 어떤 범위에서 어떤 항목을 고르고 어떻게 돌려주는지, 그리고 전체 CLI 문법과 종료 코드를 적는다.
 
+## 로컬 검색과 미리보기
+
+`search --response-version 2 --ranker <이름>` 또는 요청 JSON의 `ranker`로 고른다. 기본은 `legacy`다. `capabilities.rankers`가 지원 목록을 알린다. 형식 1의 기존 키워드 응답은 그대로 유지한다.
+
+- `vector`(`char-cosine-1`)는 질의와 문서의 낱말 및 문자 2·3그램을 정규화한 희소 벡터의 코사인 유사도를 쓴다. 낱말 가중치는 2이며 제목을 두 번 반영한다. 범위 안에서 FTS가 찾지 못한 표기 변형도 후보로 삼는다.
+- `hybrid`(`bm25-char-cosine-1`)는 이 유사도와 BM25 점수의 산술평균을 쓴다. 두 방식 모두 프로젝트·상태·문서 필터를 지키며 선택한 경우 조각별로 계산한다. 외부 모델과 벡터 저장소는 사용하지 않는다.
+- 형식 2의 `retrieval.vector.state`는 사용 시 `local`, 키워드 검색 시 `disabled`다. 선택 사유는 각각 `vector-match`, `hybrid-match`다.
+- `--worktree`는 형식 2와 HEAD 원본 설정이 필요하다. 버전 고정과 연결 프로젝트는 거부한다. [수집 규칙](knowledge-model.md#작업-트리-미리보기)에 따라 `agent-knowledge.worktree-preview` 형식 1로 경로·줄·발췌·문서 해시·점수와 `confirmed: false`를 반환한다. 세대·임대·인계용 참조가 없다.
+
 ## 전체 흐름
 
 ```
@@ -48,7 +57,7 @@ interface SearchRequestV2 extends SearchRequest {
   responseVersion: 2;
   queries?: (string | { key?: string; text: string })[];  // query와 함께 또는 대신. 문자열이면 키는 q<위치>
   overflow?: 'error' | 'truncate';      // 질의 상한을 넘을 때. 기본 error
-  ranker?: 'legacy' | 'bm25';           // 기본 legacy
+  ranker?: 'legacy' | 'bm25' | 'vector' | 'hybrid';           // 기본 legacy
   segments?: boolean;                    // 긴 절을 조각 단위로 점수 매김. 기본 false
   filters?: { kinds?; statuses?; documents?: string[] };   // 문서 경로 또는 `/`로 끝나는 디렉터리
   include?: { mandatory?: boolean; dependencies?: boolean; links?: boolean };  // 기본 모두 true
@@ -222,7 +231,7 @@ textScore  = Σ idf(t) × tf × (k1+1) / (tf + k1 × norm)  ÷  Σ idf(t) × (k1
 
 | 코드 | 언제 나오는가 |
 |---|---|
-| `keyword-only` | 항상. 벡터 검색은 구현되지 않았다 |
+| `keyword-only` | 형식 1 또는 형식 2 키워드 검색 |
 | `worktree-not-indexed` | 항상. 커밋하지 않은 변경은 반영되지 않는다 |
 | `deprecated-excluded` | 폐기 자료가 기본 상태 필터로 제외되었다 (`count`) |
 | `mandatory-truncated` | 필수 자료가 `mandatoryLimit`을 넘었다 (`omittedIds`) |

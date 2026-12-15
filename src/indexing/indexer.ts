@@ -1,3 +1,4 @@
+import { collectWorktree } from '../sources/worktree.js';
 import type { DatabaseSync } from 'node:sqlite';
 import { KnowledgeError } from '../errors.js';
 import type { BaseStatus, BasisRef, Diagnostic, Kind, Relations, SourceRule } from '../model.js';
@@ -139,7 +140,7 @@ function prepareSource(db: DatabaseSync, source: Collected, report: (event: Prog
     const existing = findDocument.get(cfg.id, candidate.path, candidate.sha, fingerprint) as unknown as { pk: number; diagnostics: string } | undefined;
     return { candidate, rule, fingerprint, existing };
   });
-  const blobs = readBlobs(cfg.path, planned.filter((plan) => !plan.existing).map((plan) => plan.candidate));
+  const blobs = readBlobs(cfg.path, planned.filter((plan) => !plan.existing && !plan.candidate.bytes).map((plan) => plan.candidate));
 
   const documents: PreparedDocument[] = [];
   const skipped = [...source.skipped];
@@ -159,7 +160,7 @@ function prepareSource(db: DatabaseSync, source: Collected, report: (event: Prog
       documents.push({ candidate, fingerprint, documentPk: existing.pk, built: null, contentSha256: '', itemCount: basis.length });
       continue;
     }
-    const bytes = blobs.get(candidate.sha)!;
+    const bytes = candidate.bytes ?? blobs.get(candidate.sha)!;
     const decoded = decodeBlob(bytes);
     if ('reason' in decoded) {
       skipped.push({ path: candidate.path, reason: decoded.reason });
@@ -395,6 +396,16 @@ function reusableGeneration(db: DatabaseSync, fingerprint: string, active: numbe
 }
 
 export function runIndex(options: RunIndexOptions): IndexResult {
+  return buildIndex(options, false);
+}
+
+export function indexWorktree(config: SourcesConfig, store: Store): void {
+  if (store.db.prepare('SELECT 1 FROM generations').get()) throw new KnowledgeError('invalid-request', '비어 있는 임시 색인이 필요합니다.');
+  buildIndex({ config, store, onProgress: () => {} }, true);
+  store.db.exec("UPDATE generation_items SET base_status='unverified', effective_status='unverified', status_reason='worktree' WHERE effective_status NOT IN ('deprecated','conflicted')");
+}
+
+function buildIndex(options: RunIndexOptions, worktree: boolean): IndexResult {
   const { config, store, refOverrides, hooks } = options;
   const activate = options.activate ?? true;
   const clock = options.clock ?? systemClock;
@@ -415,7 +426,7 @@ export function runIndex(options: RunIndexOptions): IndexResult {
       .sort((a, b) => compareStrings(a.id, b.id))
       .map((cfg): Collected => {
         report({ stage: 'collect', message: `원본을 수집합니다: ${cfg.id}` });
-        const source = collectSource(cfg, refOverrides?.get(cfg.id));
+        const source = worktree ? collectWorktree(cfg) : collectSource(cfg, refOverrides?.get(cfg.id));
         if (source.candidates.length === 0) report({ stage: 'diagnostic', message: `${cfg.id} no-matching-documents: include와 일치하는 추적 문서가 없습니다.` });
         return { cfg, ...source };
       });

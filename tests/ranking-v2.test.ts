@@ -178,8 +178,21 @@ describe('ranker selection', () => {
     assert.deepEqual(response.retrieval.ranker, { name: 'legacy', version: 'keyword-legacy-1' });
     assert.equal(response.retrieval.queryVersion, 'query-2');
     assert.equal(response.request.ranker, 'legacy');
-    assert.deepEqual(RANKER_VERSIONS, { legacy: 'keyword-legacy-1', bm25: 'keyword-bm25-2' });
+    assert.deepEqual(RANKER_VERSIONS, { legacy: 'keyword-legacy-1', bm25: 'keyword-bm25-2', vector: 'char-cosine-1', hybrid: 'bm25-char-cosine-1' });
     assert.equal(QUERY_VERSION, 'query-2');
+  });
+
+  it('finds spelling variants outside FTS and respects filters and deprecated status', () => {
+    for (const ranker of ['vector', 'hybrid'] as const) {
+      const req = v2(['core'], { query: 'zetta', ranker, segments: true, filters: { documents: ['docs/one.md', 'docs/old.md'] } });
+      const result = searchV2(fixture().context, req);
+      assert.deepEqual(direct(result).map(i => i.id), [ONE]);
+      assert.equal(result.retrieval.vector.enabled, true);
+      assert.equal(result.retrieval.mode, ranker);
+      assert.ok(!result.limitations.some(l => l.code === 'keyword-only'));
+      assert.deepEqual(rankingOf(result), rankingOf(searchV2(fixture().context, req)));
+    }
+    assert.equal(direct(searchV2(fixture().context, v2(['core'], { query: 'zetta', ranker: 'bm25' }))).length, 0);
   });
 
   it('selects bm25 on request', () => {
@@ -204,7 +217,7 @@ describe('ranker selection', () => {
 
   it('rejects an unknown ranker and a ranker in a version 1 request', () => {
     const { context } = fixture();
-    failure(() => searchV2(context, { ...v2(['core'], { query: 'zeta' }), ranker: 'vector' } as unknown as SearchRequestV2), 'invalid-request');
+    failure(() => searchV2(context, { ...v2(['core'], { query: 'zeta' }), ranker: 'unknown-ranker' } as unknown as SearchRequestV2), 'invalid-request');
     const detail = failure(() => search(context, { profile: 'master', query: 'zeta', scope: { projects: ['core'] }, ranker: 'bm25' } as never), 'invalid-request', 'response-version-2-required');
     assert.deepEqual(detail.fields, ['ranker']);
   });
