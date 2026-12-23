@@ -641,6 +641,26 @@ describe('segment references', () => {
     assert.equal(only(verify(fixture.context, [whole!.ref])).current.segment.state, 'not-requested');
   });
 
+  it('rejects orphan segment fields and keeps whole item refs', () => {
+    const fixture = shared();
+    const ref = refOf(fixture.context, ID.long);
+    for (const patch of [{ segmentSha256: sha(BETA) }, { segmentStartLine: 999 }, { segmentEndLine: 999 }]) {
+      failure(() => verify(fixture.context, [{ ...ref, ...patch }]), 'invalid-request');
+    }
+    assert.equal(only(verify(fixture.context, [ref])).reference.verdict, 'intact');
+  });
+
+  it('prefers the original occurrence and reports ambiguous moves without selecting a duplicate', t => {
+    const fixture = small(t, [{ id: 'orders', files: { 'docs/long.md': LONG + '\n' + BETA + '\n' } }]);
+    const ref = refOf(fixture.context, segmentId(ID.long, 3));
+    const same = only(verify(fixture.context, [ref])).current.segment;
+    assert.equal(same.state, 'same');
+    assert.equal(same.segmentId, ref.segmentId);
+    const moved = only(verify(fixture.context, [{ ...ref, segmentId: segmentId(ID.long, 9) }])).current.segment;
+    assert.equal(moved.segmentId, null);
+    assert.deepEqual(moved.candidates, [segmentId(ID.long, 2), segmentId(ID.long, 3)]);
+  });
+
   it('requires segmentSha256 whenever a segmentId is given', () => {
     const fixture = shared();
     const { segmentSha256: _segmentSha256, ...ref } = refOf(fixture.context, segmentId(ID.long, 2));

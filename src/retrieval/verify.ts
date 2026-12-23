@@ -36,6 +36,9 @@ const referenceFields = z.looseObject({
 const referenceSchema = referenceFields.refine((ref) => (ref.segmentId ?? null) === null || typeof ref.segmentSha256 === 'string', {
   message: 'segmentId에는 segmentSha256이 함께 있어야 합니다',
   path: ['segmentSha256'],
+}).refine((ref) => ref.segmentId != null || [ref.segmentSha256, ref.segmentStartLine, ref.segmentEndLine].every(value => value == null), {
+  message: '조각 해시나 줄 범위에는 segmentId가 필요합니다',
+  path: ['segmentId'],
 });
 
 const requestSchema = z.strictObject({
@@ -70,7 +73,7 @@ export interface VerifyResult {
     movedBy: 'content' | 'key' | null;
     itemId: string | null;
     itemSha256: string | null;
-    segment: { state: 'same' | 'moved' | 'changed' | 'removed' | 'not-requested'; segmentId: string | null; segmentSha256: string | null };
+    segment: { state: 'same' | 'moved' | 'changed' | 'removed' | 'not-requested'; segmentId: string | null; segmentSha256: string | null; candidates?: string[] };
     candidates: string[];
     knowledge: KnowledgeState | null;
   };
@@ -145,9 +148,11 @@ function currentCheck(db: DatabaseSync, scope: EffectiveScope, ref: Reference, o
     if (!ref.segmentId) return { state: 'not-requested', segmentId: null, segmentSha256: null };
     if (!item) return { state: 'removed', segmentId: null, segmentSha256: null };
     const segments = segmentsOf(db, item.pk);
-    const byHash = ref.segmentSha256 ? segments.find((segment) => segment.sha256 === ref.segmentSha256) : undefined;
-    if (byHash) return { state: byHash.segmentId === ref.segmentId ? 'same' : 'moved', segmentId: byHash.segmentId, segmentSha256: byHash.sha256 };
     const byId = segments.find((segment) => segment.segmentId === ref.segmentId);
+    if (byId && byId.sha256 === ref.segmentSha256) return { state: 'same', segmentId: byId.segmentId, segmentSha256: byId.sha256 };
+    const matches = segments.filter(segment => segment.sha256 === ref.segmentSha256);
+    if (matches.length > 1) return { state: 'moved', segmentId: null, segmentSha256: ref.segmentSha256!, candidates: matches.slice(0, MAX_CANDIDATES).map(segment => segment.segmentId) };
+    if (matches[0]) return { state: 'moved', segmentId: matches[0].segmentId, segmentSha256: matches[0].sha256 };
     return byId ? { state: 'changed', segmentId: byId.segmentId, segmentSha256: byId.sha256 } : { state: 'removed', segmentId: null, segmentSha256: null };
   };
   if (sameId) {
